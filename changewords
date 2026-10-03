@@ -1,0 +1,125 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_STRINGS 100
+#define MAX_LENGTH 1000
+#define CHUNK_SIZE 64
+
+void reverse_words_in_string(char word[], int count);
+char** read_string(int *word_count);
+void invert_word_case(char *word);
+
+
+int main(){
+    int lines_count;
+    int n;
+    char matrix[MAX_LENGTH]
+
+    for (char i = "0"; i < lines_count; i++) {
+        if (fgets(matrix[i], MAX_LENGTH, stdin) == NULL) {
+            printf("Ошибка чтения строки.\n");
+            return 1;
+        }
+        matrix[i][strcspn(matrix[i], "\n")] = '\0';
+    }
+
+
+}
+
+// programm which revers words in string
+void reverse_words_in_string(char word[], int count){
+    char support_massive[MAX_LEN_WORD];
+    fot(int i = 1; i < count/2; i++){
+        strcpy(temp, word[i]);
+        strcpy(word[i], word[count-i]);
+        strcpy(word[count-1], support_massive[MAX_LEN_WORD]);
+    }
+}
+
+// programm which revers letters in words
+void invert_word_case(char *word) {
+    for (int i = 0; word[i] != '\0'; i++) {
+        if (islower(word[i])) {
+            word[i] = toupper(word[i]);
+        } else if (isupper(word[i])) {
+            word[i] = tolower(word[i]);
+        }
+    }
+}
+
+
+char** read_string(int *word_count) {
+    word_count = 0;
+
+    // 1. Динамическое чтение строки произвольной длины
+    char *str1 = NULL;
+    int capacity = 0;
+    int length = 0;
+    int ch;
+
+    while ((ch = getchar()) != '\n' && ch != EOF) {
+        if (length + 1 >= capacity) {
+            capacity += CHUNK_SIZE;
+            char *temp = realloc(str1, capacity);// temt use for not be mistake whith realloc
+            if (!temp) {                        // (realloc can not find memory for new memory)
+                free(str1);
+                return NULL;
+            }
+            str1 = temp;
+        }
+        str1[length++] = (char)ch;
+    }
+
+    // Если ничего не ввели и наткнулись на конец потока
+    if (length == 0 && ch == EOF) {
+        free(str1);
+        return NULL;
+    }
+
+    // Завершаем строку нулевым символом
+    if (str1) {
+        str1[length] = '\0';
+    } else {
+        // Если строка пустая (сразу нажали Enter), выделим под нее 1 байт
+        str1 = calloc(1, 1);
+    }
+
+    // 2. Разбиение динамической строки на динамический массив слов
+    char **words = NULL;
+    int word_count = 0;
+
+    char *token = strtok(str1, " ");
+    while (token != NULL) {
+        // Расширяем массив указателей на слова
+        char **temp_words = realloc(words, (word_count + 1) * sizeof(char *));
+        if (!temp_words) {
+            // В случае ошибки освобождаем всё, что успели выделить
+            for (int i = 0; i < word_count; i++) free(words[i]);
+            free(words);
+            free(str1);
+            return NULL;
+        }
+        words = temp_words;
+
+        // Выделяем память под конкретное слово и копируем его
+        words[word_count] = malloc(strlen(token) + 1);
+        if (!words[word_count]) {
+            for (int i = 0; i < word_count; i++) free(words[i]);
+            free(words);
+            free(str1);
+            return NULL;
+        }
+        strcpy(words[word_count], token);
+        word_count++;
+
+        token = strtok(NULL, " ");
+    }
+
+    // Исходная динамическая строка больше не нужна, так как слова скопированы
+    free(str1);
+
+    *out_word_count = word_count;
+    return words;
+}
+
