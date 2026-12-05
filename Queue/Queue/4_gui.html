@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>QueueChat — Очередь сообщений</title>
+<style>
+  :root {
+    --bg-canvas: #0b111a;
+    --bg-app: #101824;
+    --bg-side: #141e2c;
+    --bg-elevated: #1b2738;
+    --bg-hover: rgba(255, 255, 255, 0.05);
+    --bg-active: linear-gradient(135deg, #2b5888, #23476e);
+    --bg-bubble-in: #1a2636;
+    --bg-bubble-out: linear-gradient(135deg, #3369a3, #275382);
+    --border-subtle: rgba(255, 255, 255, 0.07);
+    --border-focus: rgba(100, 181, 239, 0.55);
+    --text-primary: #eef2f7;
+    --text-secondary: #8396ab;
+    --text-muted: #5c7085;
+    --accent: #5ea8e6;
+    --accent-hover: #71b5ee;
+    --online: #4cd964;
+    --danger: #f07178;
+    --radius-app: 28px;
+    --radius-card: 26px;
+    --radius-item: 16px;
+    --radius-input: 16px;
+    --radius-bubble: 20px;
+    --shadow-app: 0 24px 70px rgba(0, 0, 0, 0.58), 0 0 0 1px var(--border-subtle);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Ubuntu, Arial, sans-serif;
+    color: var(--text-primary);
+    background:
+      radial-gradient(900px 520px at 12% 8%, rgba(56, 122, 194, 0.16), transparent 65%),
+      radial-gradient(760px 480px at 88% 92%, rgba(76, 217, 100, 0.08), transparent 65%),
+      var(--bg-canvas);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------------- Скроллбары ---------------- */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.22); }
+
+  /* ---------------- Каркас ---------------- */
+  .app {
+    display: flex;
+    height: calc(100vh - 28px);
+    max-width: 1280px;
+    margin: 14px auto;
+    border-radius: var(--radius-app);
+    overflow: hidden;
+    background: var(--bg-app);
+    box-shadow: var(--shadow-app);
+  }
+
+  /* ---------------- Левая панель ---------------- */
+  .side {
+    width: 332px;
+    min-width: 270px;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-side);
+    border-right: 1px solid var(--border-subtle);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 16px 12px;
+  }
+
+  .logo {
+    width: 42px;
+    height: 42px;
+    border-radius: 15px;
+    background: linear-gradient(135deg, rgba(94, 168, 230, 0.22), rgba(94, 168, 230, 0.06));
+    border: 1px solid rgba(94, 168, 230, 0.28);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+
+  .brand-info { min-width: 0; flex: 1; }
+  .brand-title {
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 0.1px;
+    color: #fff;
+  }
+  .brand-sub {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 1px;
+  }
+  .me-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: rgba(255, 255, 255, 0.06);
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .search-wrap {
+    padding: 4px 14px 12px;
+  }
+  .search-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .search-box svg {
+    position: absolute;
+    left: 13px;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+  .search-box input {
+    width: 100%;
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    padding: 9px 14px 9px 36px;
+    font: inherit;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+  }
+  .search-box input::placeholder { color: var(--text-muted); }
+  .search-box input:focus {
+    border-color: var(--border-focus);
+    box-shadow: 0 0 0 3px rgba(94, 168, 230, 0.15);
+    background: #1f2d40;
+  }
+
+  .chats {
+    flex: 1;
+    overflow-y: auto;
+    padding: 2px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .chat-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius-item);
+    cursor: pointer;
+    transition: background 0.16s ease, transform 0.12s ease;
+    border: 1px solid transparent;
+  }
+  .chat-item:hover { background: var(--bg-hover); }
+  .chat-item:active { transform: scale(0.985); }
+  .chat-item.active {
+    background: var(--bg-active);
+    border-color: rgba(255, 255, 255, 0.09);
+    box-shadow: 0 6px 18px rgba(14, 30, 48, 0.35);
+  }
+
+  .avatar {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    border-radius: 50%;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 17px;
+    user-select: none;
+    box-shadow: inset 0 -2px 6px rgba(0, 0, 0, 0.22);
+  }
+  .presence {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--online);
+    border: 2.5px solid var(--bg-side);
+    box-shadow: 0 0 0 1px rgba(76, 217, 100, 0.25);
+  }
+  .chat-item.active .presence { border-color: #264f7a; }
+
+  .ci-main { min-width: 0; flex: 1; }
+  .ci-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .ci-name {
+    font-weight: 600;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #fff;
+  }
+  .ci-last {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 2px;
+  }
+  .chat-item.active .ci-last { color: #c8def5; }
+
+  .badge {
+    background: var(--accent);
+    color: #08131f;
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: 999px;
+    padding: 2px 8px;
+    min-width: 22px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .chat-item.active .badge {
+    background: #fff;
+    color: #1f446b;
+  }
+
+  .empty {
+    padding: 24px 16px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    text-align: center;
+    line-height: 1.5;
+  }
+
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 11px 16px;
+    border-top: 1px solid var(--border-subtle);
+    font-size: 12px;
+    color: var(--text-secondary);
+    min-height: 40px;
+    background: rgba(11, 17, 26, 0.35);
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--online);
+    flex-shrink: 0;
+  }
+  .status.err { color: var(--danger); }
+  .status.err .status-dot { background: var(--danger); }
+
+  /* ---------------- Правая панель (чат) ---------------- */
+  .main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background-color: var(--bg-app);
+    background-image:
+      radial-gradient(circle at 20% 20%, rgba(94, 168, 230, 0.04) 0%, transparent 45%),
+      radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 100% 100%, 22px 22px;
+  }
+
+  .chathead {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px;
+    background: rgba(20, 30, 44, 0.82);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border-subtle);
+    min-height: 66px;
+  }
+  .chathead .avatar { width: 42px; height: 42px; flex-basis: 42px; font-size: 16px; }
+  .chathead .presence { border-color: var(--bg-side); }
+  .peerinfo { min-width: 0; flex: 1; }
+  .peername { font-weight: 700; font-size: 15px; color: #fff; }
+  .peersub { font-size: 12.5px; color: var(--text-secondary); margin-top: 1px; }
+  .peersub.online { color: var(--accent); }
+
+  .msgs {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .row {
+    display: flex;
+    animation: msgIn 0.16s ease-out;
+  }
+  .row.gap-top { margin-top: 8px; }
+  .row.out { justify-content: flex-end; }
+
+  @keyframes msgIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .bubble {
+    max-width: min(70%, 600px);
+    background: var(--bg-bubble-in);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: var(--radius-bubble) var(--radius-bubble) var(--radius-bubble) 7px;
+    padding: 10px 14px 8px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+  }
+  .row.out .bubble {
+    background: var(--bg-bubble-out);
+    border-color: rgba(255, 255, 255, 0.1);
+    border-radius: var(--radius-bubble) var(--radius-bubble) 7px var(--radius-bubble);
+  }
+  .row.grouped .bubble {
+    border-radius: var(--radius-bubble);
+  }
+
+  .text {
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 14px;
+    line-height: 1.45;
+    color: #f4f7fb;
+  }
+  .meta {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 5px;
+    margin-top: 4px;
+    font-size: 11px;
+    color: rgba(238, 242, 247, 0.56);
+  }
+  .checks {
+    color: rgba(238, 242, 247, 0.62);
+    font-size: 12px;
+    letter-spacing: -1.5px;
+  }
+  .checks.read { color: #7cd1ff; }
+
+  .hello {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    text-align: center;
+    gap: 12px;
+    padding: 24px;
+  }
+  .hello-ico {
+    width: 72px;
+    height: 72px;
+    border-radius: 24px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3);
+  }
+  .hello-title { font-size: 16px; font-weight: 600; color: var(--text-primary); }
+  .hello-sub { font-size: 13px; color: var(--text-secondary); max-width: 280px; }
+
+  /* ---------------- Поле ввода ---------------- */
+  .composer-wrap {
+    padding: 12px 18px 16px;
+    background: linear-gradient(to top, rgba(16, 24, 36, 0.96), rgba(16, 24, 36, 0.72));
+  }
+  .composer {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    padding: 6px 6px 6px 14px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: 26px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  .composer:focus-within {
+    border-color: var(--border-focus);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.34), 0 0 0 3px rgba(94, 168, 230, 0.14);
+  }
+  .composer textarea {
+    flex: 1;
+    resize: none;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text-primary);
+    padding: 9px 4px;
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.4;
+    max-height: 130px;
+    min-height: 38px;
+  }
+  .composer textarea::placeholder { color: var(--text-muted); }
+  .composer button {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 0;
+    background: var(--accent);
+    color: #08131f;
+    cursor: pointer;
+    flex: 0 0 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.16s ease, transform 0.12s ease;
+  }
+  .composer button:hover { background: var(--accent-hover); transform: scale(1.04); }
+  .composer button:active { transform: scale(0.95); }
+
+  /* ---------------- Вход ---------------- */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(7, 11, 18, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    backdrop-filter: blur(10px);
+    padding: 16px;
+  }
+  .card {
+    background: var(--bg-side);
+    border-radius: var(--radius-card);
+    padding: 30px 28px 24px;
+    width: min(390px, 100%);
+    box-shadow: 0 32px 90px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    text-align: center;
+  }
+  .cardlogo {
+    width: 68px;
+    height: 68px;
+    margin: 0 auto 14px;
+    border-radius: 22px;
+    background: linear-gradient(135deg, rgba(94, 168, 230, 0.24), rgba(94, 168, 230, 0.07));
+    border: 1px solid rgba(94, 168, 230, 0.3);
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .card h1 { font-size: 20px; font-weight: 700; margin: 0 0 6px; color: #fff; }
+  .card p { color: var(--text-secondary); font-size: 13px; margin: 0 0 18px; }
+  .card input {
+    width: 100%;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-input);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    padding: 12px 14px;
+    font: inherit;
+    outline: none;
+    margin-bottom: 10px;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  .card input::placeholder { color: var(--text-muted); }
+  .card input:focus {
+    border-color: var(--border-focus);
+    box-shadow: 0 0 0 3px rgba(94, 168, 230, 0.18);
+  }
+  .card button {
+    width: 100%;
+    border: 0;
+    border-radius: var(--radius-input);
+    background: var(--accent);
+    color: #08131f;
+    font: inherit;
+    font-weight: 700;
+    padding: 12px;
+    cursor: pointer;
+    margin-top: 4px;
+    transition: background 0.16s ease, transform 0.12s ease;
+  }
+  .card button:hover { background: var(--accent-hover); }
+  .card button:active { transform: scale(0.985); }
+  .loginerr { color: var(--danger); font-size: 12.5px; min-height: 18px; margin-top: 10px; }
+  .demohint {
+    color: var(--text-muted);
+    font-size: 12px;
+    margin-top: 6px;
+    padding: 8px 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 12px;
+  }
+
+  @media (max-width: 760px) {
+    .app {
+      height: 100vh;
+      margin: 0;
+      border-radius: 0;
+    }
+    .side { width: 250px; min-width: 210px; }
+    .msgs { padding: 14px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 2L11 13"/>
+          <path d="M22 2L15 22L11 13L2 9L22 2Z"/>
+        </svg>
+      </div>
+      <div class="brand-info">
+        <div class="brand-title">QueueChat</div>
+        <div class="brand-sub">
+          <span id="meName">гость</span>
+          <span class="me-pill" id="meNum" style="display:none"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="search-wrap">
+      <div class="search-box">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"/>
+          <path d="m21 21-4.3-4.3"/>
+        </svg>
+        <input id="searchInput" type="search" placeholder="Поиск собеседника…" autocomplete="off" spellcheck="false">
+      </div>
+    </div>
+
+    <div class="chats" id="chats"></div>
+
+    <div class="status" id="statusWrap">
+      <span class="status-dot"></span>
+      <span id="status">подключение…</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="chathead">
+      <div class="avatar" id="peerAv">?</div>
+      <div class="peerinfo">
+        <div class="peername" id="peerName">Чат не выбран</div>
+        <div class="peersub" id="peerSub">выберите собеседника слева</div>
+      </div>
+    </header>
+
+    <section class="msgs" id="msgs"></section>
+
+    <div class="composer-wrap">
+      <footer class="composer">
+        <textarea id="text" rows="1"
+          placeholder="Сообщение… (Enter — отправить, Shift+Enter — новая строка)"></textarea>
+        <button id="sendBtn" title="Отправить" aria-label="Отправить">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 2L11 13"/>
+            <path d="M22 2L15 22L11 13L2 9L22 2Z"/>
+          </svg>
+        </button>
+      </footer>
+    </div>
+  </main>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="card">
+    <div class="cardlogo" aria-hidden="true">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M22 2L11 13"/>
+        <path d="M22 2L15 22L11 13L2 9L22 2Z"/>
+      </svg>
+    </div>
+    <h1>Вход в QueueChat</h1>
+    <p>Введите логин и пароль из базы пользователей.</p>
+    <input id="loginName" placeholder="Логин" autocomplete="off" spellcheck="false">
+    <input id="loginPass" type="password" placeholder="Пароль" autocomplete="off">
+    <button id="loginBtn">Войти</button>
+    <div class="loginerr" id="loginErr"></div>
+    <div class="demohint">демо: user1 / user1 · user2 / user2 · user3 / user3</div>
+  </div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const PALETTE = [
+    'linear-gradient(135deg, #f07178, #c94b53)',
+    'linear-gradient(135deg, #7bc862, #4fa139)',
+    'linear-gradient(135deg, #e5c07b, #c59b49)',
+    'linear-gradient(135deg, #64b5ef, #3a85c4)',
+    'linear-gradient(135deg, #a695e7, #7a68c7)',
+    'linear-gradient(135deg, #ee7aae, #c94e84)',
+    'linear-gradient(135deg, #56d2d4, #2f9fa2)',
+    'linear-gradient(135deg, #faa774, #d67c47)'
+  ];
+
+  let state = null, rev = -1, readTimer = null, flashTimer = null;
+  let renderedPeer = null;
+  let searchQuery = '';
+
+  function colorFor(name) {
+    let h = 0;
+    for (const ch of (name || '?')) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    return PALETTE[h % PALETTE.length];
+  }
+
+  function setAvatar(node, name) {
+    node.classList.add('avatar');
+    node.textContent = [...(name || '?')][0].toUpperCase();
+    node.style.background = colorFor(name);
+  }
+
+  async function api(path, data) {
+    const opts = (data === undefined)
+      ? { cache: 'no-store' }
+      : {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: new URLSearchParams(data)
+        };
+    const r = await fetch(path, opts);
+    return r.json();
+  }
+
+  function flash(msg) {
+    const wrap = $('statusWrap');
+    const el = $('status');
+    el.textContent = msg || 'ошибка';
+    wrap.classList.add('err');
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => {
+      wrap.classList.remove('err');
+      renderStatus();
+    }, 2600);
+  }
+
+  function renderStatus() {
+    if (!$('statusWrap').classList.contains('err')) {
+      $('status').textContent = state
+        ? (state.status || (state.me && state.me.num ? 'в сети · очередь активна' : 'войдите, чтобы начать'))
+        : 'подключение…';
+    }
+  }
+
+  async function poll() {
+    try {
+      const j = await api('/api/state?rev=' + rev);
+      if (j.same) return;
+      rev = j.rev;
+      state = j;
+      render();
+    } catch (e) {
+      $('statusWrap').classList.add('err');
+      $('status').textContent = 'нет связи с программой — она запущена?';
+    }
+  }
+
+  function render() {
+    const logged = state.me && state.me.num > 0;
+
+    $('overlay').style.display = logged ? 'none' : 'flex';
+    $('meName').textContent = logged ? state.me.name : 'гость';
+    if (logged) {
+      $('meNum').textContent = '#' + state.me.num;
+      $('meNum').style.display = 'inline-flex';
+    } else {
+      $('meNum').style.display = 'none';
+    }
+
+    $('statusWrap').classList.remove('err');
+    renderStatus();
+    renderContacts();
+    renderChat();
+  }
+
+  function renderContacts() {
+    const box = $('chats');
+    box.innerHTML = '';
+
+    const all = state.contacts || [];
+    const q = searchQuery.trim().toLowerCase();
+    const list = q ? all.filter(c => c.name.toLowerCase().includes(q)) : all;
+
+    if (!all.length) {
+      const d = document.createElement('div');
+      d.className = 'empty';
+      d.textContent = 'Пока никого нет. Запустите второго участника на другом порту.';
+      box.appendChild(d);
+      return;
+    }
+
+    if (!list.length) {
+      const d = document.createElement('div');
+      d.className = 'empty';
+      d.textContent = 'Никто не найден по запросу «' + searchQuery.trim() + '».';
+      box.appendChild(d);
+      return;
+    }
+
+    for (const c of list) {
+      const item = document.createElement('div');
+      item.className = 'chat-item' +
+        (state.active && state.active.name === c.name ? ' active' : '');
+
+      const av = document.createElement('div');
+      setAvatar(av, c.name);
+      if (c.online) {
+        const dot = document.createElement('span');
+        dot.className = 'presence';
+        av.appendChild(dot);
+      }
+
+      const main = document.createElement('div');
+      main.className = 'ci-main';
+      const top = document.createElement('div');
+      top.className = 'ci-top';
+      const nm = document.createElement('div');
+      nm.className = 'ci-name';
+      nm.textContent = c.name;
+      top.appendChild(nm);
+
+      const sub = document.createElement('div');
+      sub.className = 'ci-last';
+      if (c.last) {
+        sub.textContent = (c.last_out ? 'Вы: ' : '') + c.last;
+      } else {
+        sub.textContent = c.online ? 'в сети' : 'не в сети';
+      }
+      main.append(top, sub);
+
+      item.append(av, main);
+
+      if (c.unread > 0) {
+        const b = document.createElement('div');
+        b.className = 'badge';
+        b.textContent = c.unread;
+        item.appendChild(b);
+      }
+
+      item.onclick = () => selectChat(c.name);
+      box.appendChild(item);
+    }
+  }
+
+  function renderChat() {
+    const box = $('msgs');
+    const a = state.active;
+    const has = a && a.name;
+
+    $('peerName').textContent = has ? a.name : 'Чат не выбран';
+    $('peerSub').textContent = has
+      ? (a.online ? '#' + a.num + ' · в сети' : 'не в сети')
+      : 'выберите собеседника слева';
+    $('peerSub').classList.toggle('online', !!(has && a.online));
+
+    setAvatar($('peerAv'), has ? a.name : '?');
+    if (has && a.online) {
+      const dot = document.createElement('span');
+      dot.className = 'presence';
+      $('peerAv').appendChild(dot);
+    }
+
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    const prevTop = box.scrollTop;
+    const peerNow = has ? a.name : '';
+    const switched = peerNow !== renderedPeer;
+    renderedPeer = peerNow;
+
+    box.innerHTML = '';
+
+    if (!has) {
+      box.appendChild(hello(
+        '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2L15 22L11 13L2 9L22 2Z"/></svg>',
+        'Выберите чат слева',
+        'Список пользователей и их статусы отображаются в боковой панели'
+      ));
+      return;
+    }
+
+    const msgs = state.messages || [];
+    if (!msgs.length) {
+      box.appendChild(hello(
+        '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+        'Здесь пока пусто',
+        'Напишите первое сообщение — оно уйдёт через очередь System V'
+      ));
+    }
+
+    for (let idx = 0; idx < msgs.length; idx++) {
+      const m = msgs[idx];
+      const prev = idx > 0 ? msgs[idx - 1] : null;
+      const next = idx + 1 < msgs.length ? msgs[idx + 1] : null;
+      const samePrev = prev && prev.out === m.out;
+      const sameNext = next && next.out === m.out;
+
+      const row = document.createElement('div');
+      row.className = 'row ' + (m.out ? 'out' : 'in') +
+        (!samePrev && idx > 0 ? ' gap-top' : '') +
+        (sameNext ? ' grouped' : '');
+
+      const b = document.createElement('div');
+      b.className = 'bubble';
+
+      const t = document.createElement('div');
+      t.className = 'text';
+      t.textContent = m.text;
+
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+
+      const tm = document.createElement('span');
+      tm.className = 'time';
+      tm.textContent = m.time;
+      meta.appendChild(tm);
+
+      if (m.out) {
+        const c = document.createElement('span');
+        c.className = 'checks' + (m.status >= 2 ? ' read' : '');
+        c.textContent = m.status >= 2 ? '✓✓' : (m.status === 1 ? '✓' : '…');
+        meta.appendChild(c);
+      }
+
+      b.append(t, meta);
+      row.appendChild(b);
+      box.appendChild(row);
+    }
+
+    if (atBottom || switched) box.scrollTop = box.scrollHeight;
+    else box.scrollTop = prevTop;
+    scheduleRead();
+  }
+
+  function hello(svgHtml, title, sub) {
+    const d = document.createElement('div');
+    d.className = 'hello';
+    const i = document.createElement('div');
+    i.className = 'hello-ico';
+    i.innerHTML = svgHtml;
+    const t = document.createElement('div');
+    t.className = 'hello-title';
+    t.textContent = title;
+    const s = document.createElement('div');
+    s.className = 'hello-sub';
+    s.textContent = sub;
+    d.append(i, t, s);
+    return d;
+  }
+
+  function scheduleRead() {
+    if (!state || !state.active || !state.active.name) return;
+    if (document.visibilityState !== 'visible') return;
+
+    const unread = (state.messages || []).some(m => !m.out && !m.read);
+    if (!unread) return;
+
+    clearTimeout(readTimer);
+    readTimer = setTimeout(async () => {
+      if (document.visibilityState !== 'visible' || !state.active) return;
+      try {
+        await api('/api/read', { peer: state.active.name });
+        rev = -1;
+        poll();
+      } catch (e) { /* повторим на следующем опросе */ }
+    }, 600);
+  }
+
+  async function selectChat(name) {
+    try {
+      const j = await api('/api/select', { name });
+      if (!j.ok) { flash(j.error); return; }
+      rev = -1;
+      await poll();
+      $('text').focus();
+    } catch (e) {
+      flash('нет связи с программой');
+    }
+  }
+
+  async function send() {
+    const ta = $('text');
+    const text = ta.value;
+    if (!text.trim()) return;
+
+    try {
+      const j = await api('/api/send', { text });
+      if (!j.ok) { flash(j.error); return; }
+      ta.value = '';
+      autoGrow();
+      rev = -1;
+      await poll();
+      const box = $('msgs');
+      box.scrollTop = box.scrollHeight;
+    } catch (e) {
+      flash('нет связи с программой');
+    }
+  }
+
+  async function doLogin() {
+    const name = $('loginName').value.trim();
+    const password = $('loginPass').value;
+    if (!name) { $('loginErr').textContent = 'Введите логин'; return; }
+
+    try {
+      const j = await api('/api/register', { name, password });
+      if (!j.ok) { $('loginErr').textContent = j.error || 'Ошибка'; return; }
+      $('loginErr').textContent = '';
+      $('loginPass').value = '';
+      rev = -1;
+      await poll();
+      $('text').focus();
+    } catch (e) {
+      $('loginErr').textContent = 'Нет связи с программой';
+    }
+  }
+
+  function autoGrow() {
+    const ta = $('text');
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, 130) + 'px';
+  }
+
+  $('searchInput').addEventListener('input', e => {
+    searchQuery = e.target.value;
+    if (state) renderContacts();
+  });
+
+  $('loginBtn').onclick = doLogin;
+  $('loginName').addEventListener('keydown', e => {
+    if (e.key === 'Enter') $('loginPass').focus();
+  });
+  $('loginPass').addEventListener('keydown', e => {
+    if (e.key === 'Enter') doLogin();
+  });
+
+  $('sendBtn').onclick = send;
+  $('text').addEventListener('input', autoGrow);
+  $('text').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      send();
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') scheduleRead();
+  });
+
+  poll();
+  setInterval(poll, 600);
+</script>
+</body>
+</html>

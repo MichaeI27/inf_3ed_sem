@@ -1,0 +1,12 @@
+# Compiled binaries
+chat_arbiter
+chat_client
+chat_gui
+q1_recv
+q1_send
+q2
+*.o
+*.out
+
+# Runtime data
+history.dat
